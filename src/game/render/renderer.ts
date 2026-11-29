@@ -187,7 +187,7 @@ function drawGround(
       ctx.fillRect(bl.x0, bl.y0, bl.x1 - bl.x0, bl.y1 - bl.y0);
       // each district has its own ground: grey concrete downtown, dark port concrete, lawns in the suburbs
       ctx.fillStyle =
-        bl.type === "park"
+        bl.type === "park" || bl.type === "water" // (the river's block column is grass banks, the channel is drawn over it)
           ? pat.grass
           : bl.district === "suburbs"
             ? pat.lawn
@@ -211,20 +211,23 @@ function drawGround(
   for (const rv of city.rivers) {
     if (rv.x1 < vis.x0 || rv.x0 > vis.x1 || rv.y1 < vis.y0 || rv.y0 > vis.y1)
       continue;
-    // sandy banks, then the sea (its waves drift slowly), with a dark wet line where they meet
-    ctx.fillStyle = pat.sand;
-    ctx.fillRect(rv.x0, rv.y0, rv.x1 - rv.x0, rv.y1 - rv.y0);
+    // the channel (the water flows down it), a soft shadow along each edge for depth, and a stone embankment line
     const wy0 = Math.max(rv.y0, vis.y0 - 2),
       wy1 = Math.min(rv.y1, vis.y1 + 2);
     ctx.fillStyle = pat.water;
-    ctx.fillRect(rv.x0 + BANK, wy0, rv.x1 - rv.x0 - 2 * BANK, wy1 - wy0);
-    ctx.fillStyle = "rgba(60,48,28,0.28)";
-    ctx.fillRect(rv.x0 + BANK - 0.7, wy0, 0.7, wy1 - wy0);
-    ctx.fillRect(rv.x1 - BANK, wy0, 0.7, wy1 - wy0);
+    ctx.fillRect(rv.x0, wy0, rv.x1 - rv.x0, wy1 - wy0);
+    ctx.fillStyle = "rgba(6,38,48,0.24)";
+    ctx.fillRect(rv.x0, wy0, 2.4, wy1 - wy0);
+    ctx.fillRect(rv.x1 - 2.4, wy0, 2.4, wy1 - wy0);
+    ctx.fillStyle = "#8e9298";
+    ctx.fillRect(rv.x0 - 0.7, wy0, 0.7, wy1 - wy0);
+    ctx.fillRect(rv.x1, wy0, 0.7, wy1 - wy0);
   }
   for (const br of city.bridges) {
     if (br.y1 < vis.y0 || br.y0 > vis.y1 || br.x1 < vis.x0 || br.x0 > vis.x1)
       continue;
+    ctx.fillStyle = "rgba(0,0,0,0.3)"; // the bridge's shadow on the water, thrown towards the bottom right
+    ctx.fillRect(br.x0 + 0.6, br.y0 + 1.8, br.x1 - br.x0 - 1.2, br.y1 - br.y0);
     ctx.fillStyle = pat.asphalt;
     ctx.fillRect(br.x0, br.y0, br.x1 - br.x0, br.y1 - br.y0);
     ctx.strokeStyle = "#cfd2d8";
@@ -736,8 +739,6 @@ function drawCarLights(
 }
 
 // ---------------------------------------------------------------- buildings
-/** metres of sea beach along each side of the river (the sand shows between the road and the water) */
-const BANK = 4;
 const TAU = Math.PI * 2;
 
 /** the sea pattern drifts slowly: one matrix update per frame (the fountains use the same pattern) */
@@ -746,8 +747,8 @@ const waterM = typeof DOMMatrix === "undefined" ? null : new DOMMatrix();
 function animateWater(t: number): void {
   if (!waterM || !pat.water) return;
   waterM.a = waterM.d = waterScale;
-  waterM.e = t * 0.7;
-  waterM.f = t * 0.3;
+  waterM.e = 0;
+  waterM.f = t * 1.4; // the rivers run north-south: the water flows down the screen
   try {
     pat.water.setTransform(waterM);
   } catch {
@@ -1265,8 +1266,8 @@ export const Renderer = {
     };
     pat.grass = photo(GRASS_FILES.meadow, 4) ?? pat.grass;
     pat.lawn = photo(GRASS_FILES.lawn, 4) ?? pat.lawn;
-    pat.water = photo(TEXTURE_FILES.sea, 40) ?? pat.water;
-    if (images[TEXTURE_FILES.sea]) waterScale = 40 / images[TEXTURE_FILES.sea].width;
+    pat.water = photo(TEXTURE_FILES.river, 20) ?? pat.water;
+    if (images[TEXTURE_FILES.river]) waterScale = 20 / images[TEXTURE_FILES.river].width;
     pat.sand = photo(TEXTURE_FILES.sand, 24) ?? pat.sand;
     pat.rock = photo(TEXTURE_FILES.rock, 36) ?? pat.rock;
     bakeTreeShadows();

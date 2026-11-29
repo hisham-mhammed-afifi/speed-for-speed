@@ -1,6 +1,6 @@
 import { rng } from '../core/math'
 import { CURVE_W, hermite, roadDist2 } from './curve'
-import { BRIDGES, CONTAINER_COLORS, LANE_OFFSET, PALETTES, RAMPS, RIVER_I, SIDEWALK, TILE } from './city'
+import { CONTAINER_COLORS, LANE_OFFSET, PALETTES, RAMPS, RIVER_I, SIDEWALK, TILE } from './city'
 import type { DistrictSeed, RGB, Tile } from './city'
 import { hash3 } from './layout'
 import type { LineSet } from './layout'
@@ -22,7 +22,8 @@ const rec = (cx: number, cy: number, hx: number, hy: number): StaticRec => ({ bo
 /**
  * One tile of the endless world: a 16 x 16 block town between four highways. Everything is a pure function of
  * (seed, tx, ty), in absolute world coordinates, so the same tile always looks the same whichever window it is seen through.
- * The home tile (0, 0) always has its river at column RIVER_I with bridges on BRIDGES, as the original city did.
+ * The home tile column always has its river at column RIVER_I; other tile columns have one about 45% of the time. A river runs through every tile of its column (so it flows on),
+ * is a narrow channel with grass banks, and every street that meets it crosses on a bridge.
  */
 export function generateTile(seed: number, tx: number, ty: number, V: LineSet, H: LineSet): Tile {
   const R = rng(hash3(seed ^ 0x51ed, tx, ty))
@@ -76,15 +77,21 @@ export function generateTile(seed: number, tx: number, ty: number, V: LineSet, H
   const PARK_P: Record<BlockDistrict, number> = { downtown: 0.04, port: 0, suburbs: 0.22 }
   const PLAZA_P: Record<BlockDistrict, number> = { downtown: 0.1, port: 0.06, suburbs: 0.04 }
 
-  // ---------- the river: some towns have one, crossed only at its bridges ----------
+  // ---------- the river: it depends only on the tile COLUMN, so it runs on through the tiles above and below ----------
   let riverCol = -1
-  let bridgeRows: number[] = []
-  if (home) {
-    riverCol = RIVER_I
-    bridgeRows = BRIDGES.slice()
-  } else if (R() < 0.4) {
-    riverCol = 3 + ((R() * 9) | 0)
-    bridgeRows = [2 + ((R() * 3) | 0), 7 + ((R() * 3) | 0), 12 + ((R() * 3) | 0)]
+  const RV = rng(hash3(seed ^ 0x717e5, tx, 0))
+  if (tx === 0) riverCol = RIVER_I
+  else if (RV() < 0.45) riverCol = 3 + ((RV() * 9) | 0)
+  const bridgeRows = riverCol >= 0 ? Array.from({ length: NH }, (_, j) => j) : [] // every street (and the highways) crosses it on a bridge
+  // the channel itself is narrower than the block column: grass banks either side
+  let chanX0 = 0,
+    chanX1 = 0
+  if (riverCol >= 0) {
+    const left = vx[riverCol] + vw[riverCol] / 2,
+      right = vx[riverCol + 1] - vw[riverCol + 1] / 2
+    const w = Math.min(40, Math.max(24, (right - left) * 0.42))
+    chanX0 = (left + right) / 2 - w / 2
+    chanX1 = (left + right) / 2 + w / 2
   }
 
   // ---------- blocks ----------
@@ -477,6 +484,15 @@ export function generateTile(seed: number, tx: number, ty: number, V: LineSet, H
       if (b.district === 'downtown') towerSplit(x0, y0, x1, y1, 0)
       else if (b.district === 'port') genPort(x0, y0, x1, y1)
       else genSuburbs(x0, y0, x1, y1)
+    } else if (b.type === 'water') {
+      // the river's banks: two rows of trees along each side of the channel (where the bank is wide enough)
+      for (let yy = b.y0 + 10; yy < b.y1 - 6; yy += 11) {
+        for (const [side, dist] of [[-1, 6], [-1, 14], [1, 6], [1, 14]]) {
+          const bank = side < 0 ? chanX0 - b.x0 : b.x1 - chanX1
+          if (bank < dist + 8 || RD() < 0.35) continue
+          trees.push({ x: (side < 0 ? chanX0 - dist : chanX1 + dist) + (RD() - 0.5) * 4, y: yy + (RD() - 0.5) * 5, r: 2.6 + RD() * 1.6, c: RD() })
+        }
+      }
     } else if (b.type === 'park' && b.sb?.kind !== 'bend') {
       const sb = b.sb
       // rocky hills: an outcrop or two in the roomier plain parks
@@ -575,23 +591,22 @@ export function generateTile(seed: number, tx: number, ty: number, V: LineSet, H
   strip(false, hy[0] + hw[0] / 2 + BT, xMin, xMax, gapsV)
   strip(false, hy[NH - 1] - hw[NH - 1] / 2 - BT, xMin, xMax, gapsV)
 
-  // ---------- the river (if any): a column of water crossed only at the bridge rows ----------
+  // ---------- the river (if any): a channel down the whole tile, bridged at every road ----------
   const rivers: Rect[] = []
   const bridges: Rect[] = []
   const waterWalls: Wall[] = []
   let river: Rect = { x0: 0, y0: 0, x1: 0, y1: 0 }
   if (riverCol >= 0) {
-    const waterX0 = vx[riverCol] + vw[riverCol] / 2,
-      waterX1 = vx[riverCol + 1] - vw[riverCol + 1] / 2
-    const riverY0 = hy[0] + hw[0] / 2,
-      riverY1 = hy[NH - 1] - hw[NH - 1] / 2
-    river = { x0: waterX0, x1: waterX1, y0: riverY0, y1: riverY1 }
+    // it runs under the highways too (so it joins the tile above and the tile below with no gap)
+    const riverY0 = hy[0] - hw[0] / 2,
+      riverY1 = hy[NH - 1] + hw[NH - 1] / 2
+    river = { x0: chanX0, x1: chanX1, y0: riverY0, y1: riverY1 }
     rivers.push(river)
-    for (const j of bridgeRows) bridges.push({ x0: waterX0, x1: waterX1, y0: hy[j] - hw[j] / 2, y1: hy[j] + hw[j] / 2 })
+    for (const j of bridgeRows) bridges.push({ x0: chanX0 - 1, x1: chanX1 + 1, y0: hy[j] - hw[j] / 2, y1: hy[j] + hw[j] / 2 })
     let from = riverY0
     const emit = (a: number, b: number) => {
       if (b - a < 0.5) return
-      waterWalls.push({ x: (waterX0 + waterX1) / 2, y: (a + b) / 2, hx: (waterX1 - waterX0) / 2, hy: (b - a) / 2 })
+      waterWalls.push({ x: (chanX0 + chanX1) / 2, y: (a + b) / 2, hx: (chanX1 - chanX0) / 2, hy: (b - a) / 2 })
     }
     for (const br of bridges) {
       emit(from, br.y0)
@@ -608,7 +623,7 @@ export function generateTile(seed: number, tx: number, ty: number, V: LineSet, H
   }
   const edges: Edge[] = []
   for (let j = 1; j < NH - 1; j++)
-    for (let i = 1; i < NV - 2; i++) if (i !== riverCol && !bridgeRows.includes(j) && H.type[j] !== 'alley') edges.push({ i, j, horiz: true })
+    for (let i = 1; i < NV - 2; i++) if (i !== riverCol && H.type[j] !== 'alley') edges.push({ i, j, horiz: true })
   for (let i = 1; i < NV - 1; i++)
     for (let j = 1; j < NH - 2; j++) if (i !== riverCol && i !== riverCol + 1 && V.type[i] !== 'alley') edges.push({ i, j, horiz: false })
   for (let k = edges.length - 1; k > 0; k--) {

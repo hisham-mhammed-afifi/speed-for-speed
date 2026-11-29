@@ -22,9 +22,8 @@ export const CELL = 80
 export const TILE = 16
 /** A highway can only be entered / left at these lines of a tile (4, 8 and 12 of 16). */
 export const RAMPS = [4, 8, 12]
-/** The home tile's river fills the block column between its lines RIVER_I and RIVER_I + 1; only the BRIDGES rows cross it. */
+/** The river of the home tile column runs through the block column between its lines RIVER_I and RIVER_I + 1; every street that meets it has a bridge. */
 export const RIVER_I = 11
-export const BRIDGES = [3, 8, 13]
 
 export interface LanePoint {
   x: number
@@ -158,13 +157,13 @@ export interface Tile {
   jumps: Jump[]
   gravel: Rect[]
   propSpots: PropSpot[]
-  /** -1 for no river, else the river runs between this tile's lines riverCol and riverCol + 1, crossed at bridgeRows */
   /** the winding roads of this tile (each also hangs off its block as block.road) */
   curves: BlockRoad[]
   /** the tile's bend and roundabout parks */
   supers: SuperBlock[]
   /** the statue squares of the tile: roundabouts at crossings, with paved corners (see tile.ts) */
   squares: SuperBlock[]
+  /** -1 for no river, else a river runs down this tile's column between lines riverCol and riverCol + 1 (the same column in every tile above and below), bridged on bridgeRows (every road row) */
   riverCol: number
   bridgeRows: number[]
   statics: StaticRec[]

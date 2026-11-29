@@ -6,8 +6,8 @@ import type { BlockDistrict, LotId, LotPlacement } from '../types'
 
 export const TREE_FILES = Array.from({ length: 8 }, (_, i) => `world/trees/t${i}.webp`)
 export const GRASS_FILES = { lawn: 'world/grass/lawn.webp', meadow: 'world/grass/meadow.webp' } as const
-/** the sea (river water and fountains), the sand (banks and sandy lots) and the rock (hills) */
-export const TEXTURE_FILES = { sea: 'world/textures/sea.webp', sand: 'world/textures/sand.webp', rock: 'world/textures/rock.webp' } as const
+/** the river water (also the fountains' fallback), the sand (sandy lots) and the rock (hills) */
+export const TEXTURE_FILES = { river: 'world/textures/river.webp', sand: 'world/textures/sand.webp', rock: 'world/textures/rock.webp' } as const
 /** The two monuments on the statue squares' islands (made by `build-assets.mjs --only statues` from statues.jpg and fountain.jpg): round, seen from above. */
 export const MONUMENT_FILES = { statue: 'world/statues/statue.webp', fountain: 'world/statues/fountain.webp' } as const
 export type Monument = keyof typeof MONUMENT_FILES

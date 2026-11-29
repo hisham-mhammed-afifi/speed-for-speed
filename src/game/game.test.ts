@@ -31,7 +31,7 @@ import { game } from "./state";
 import { carGrid } from "./world/carGrid";
 import { LaneDriver, Traffic } from "./world/traffic";
 import { heat } from "./ai/heat";
-import { BRIDGES, LANE_OFFSET, RAMPS, RIVER_I, SURF, TILE } from "./world/city";
+import { LANE_OFFSET, RAMPS, RIVER_I, SURF, TILE } from "./world/city";
 import type { Tile } from "./world/city";
 import { createCity, World } from "./world/world";
 import type { Building, SaveData } from "./types";
@@ -442,38 +442,40 @@ describe("city districts (plan 5)", () => {
 describe("living map features (plan 6)", () => {
   const city = createCity();
 
-  it("splits the city with a river crossed only by the bridge streets", () => {
+  it("the river is crossed by every street, so cars drive over it everywhere", () => {
     const id = (i: number, j: number) => city.nodeId(i, j);
-    for (let j = 1; j < city.NH - 1; j++) {
-      const crosses = city
-        .neighbors(id(RIVER_I, j))
-        .includes(id(RIVER_I + 1, j));
-      expect(crosses).toBe(BRIDGES.includes(j));
+    for (let j = 0; j < city.NH; j++) {
+      const crosses = city.neighbors(id(RIVER_I, j)).includes(id(RIVER_I + 1, j));
+      expect(crosses, `row ${j}`).toBe(true);
     }
-    expect(city.bridges).toHaveLength(BRIDGES.length);
-    // every intersection stays reachable (through the bridges)
+    expect(city.bridges).toHaveLength(city.NH); // a bridge deck on every road, the highways too
+    // every intersection stays reachable
     const from = id(8, 8);
-    for (let n = 0; n < city.nodeCount; n += 7)
-      expect(findPath(city, from, n)).not.toBeNull();
-    // west-to-east trips have to use a bridge
+    for (let n = 0; n < city.nodeCount; n += 7) expect(findPath(city, from, n)).not.toBeNull();
+    // west-to-east trips cross on their own street: no detour to a distant bridge
     const path = findPath(city, id(2, 6), id(RIVER_I + 3, 6))!;
-    const hop = path.findIndex(
-      (n, k) =>
-        k > 0 &&
-        path[k - 1] % city.NV === RIVER_I &&
-        n % city.NV === RIVER_I + 1,
-    );
+    const hop = path.findIndex((n, k) => k > 0 && path[k - 1] % city.NV === RIVER_I && n % city.NV === RIVER_I + 1);
     expect(hop).toBeGreaterThan(0);
-    expect(BRIDGES).toContain((path[hop] / city.NV) | 0);
+    expect((path[hop] / city.NV) | 0).toBe(6);
+    expect(path.length).toBeLessThan(16);
   });
 
-  it("makes the water solid and keeps bridge decks open", () => {
+  it("the river is a narrow channel with grass banks: water between the streets, never on a bridge or a bank", () => {
     const mx = (city.river.x0 + city.river.x1) / 2;
-    const waterY = (city.hy[5] + city.hy[6]) / 2; // between two streets, nowhere near a bridge
+    const width = city.river.x1 - city.river.x0;
+    expect(width).toBeGreaterThanOrEqual(24);
+    expect(width).toBeLessThanOrEqual(40);
+    expect(width).toBeLessThan((city.vx[RIVER_I + 1] - city.vx[RIVER_I]) * 0.6); // a river, not the whole block column
+    const waterY = (city.hy[5] + city.hy[6]) / 2; // between two streets
     expect(city.inWater(mx, waterY)).toBe(true);
     expect(city.isObstacle(mx, waterY)).toBe(true);
-    for (const j of BRIDGES) expect(city.inWater(mx, city.hy[j])).toBe(false);
     expect(city.waterWalls.length).toBeGreaterThan(0);
+    for (let j = 0; j < city.NH; j++) expect(city.inWater(mx, city.hy[j]), `bridge on row ${j}`).toBe(false);
+    for (const x of [city.river.x0 - 6, city.river.x1 + 6]) {
+      expect(city.inWater(x, waterY)).toBe(false);
+      expect(city.isObstacle(x, waterY)).toBe(false);
+      expect(city.surfaceAt(x, waterY).kind).toBe("grass");
+    }
   });
 
   it("has tunnels that block line of sight and hide you from the helicopter", () => {
@@ -1350,25 +1352,40 @@ describe("the endless world: tiles, windows and recentering", () => {
     }
   });
 
-  it("rivers: bridges are the only crossings, in every tile of a window", () => {
-    for (const seed of [777, 4242]) {
+  it("rivers run on through every tile of their column, with a bridge on every street", () => {
+    let rivers = 0;
+    for (const seed of [777, 4242, 9001]) {
       World.init(seed);
       const city = World.build(1, 1, 1);
-      for (const t of city.tiles.filter((q) => q.riverCol >= 0)) {
-        const a = Math.round(t.tx - city.tx0),
-          b = Math.round(t.ty - city.ty0);
-        for (let k = 1; k < TILE; k++) {
-          const i = a * TILE + t.riverCol,
-            j = b * TILE + k;
-          const crossable = city
-            .neighbors(city.nodeId(i, j))
-            .includes(city.nodeId(i + 1, j));
-          expect(crossable, `tile ${t.tx},${t.ty} row ${k}`).toBe(
-            t.bridgeRows.includes(k),
-          );
+      const byColumn = new Map<number, typeof city.tiles>();
+      for (const t of city.tiles) byColumn.set(t.tx, [...(byColumn.get(t.tx) ?? []), t]);
+      for (const [tx, tiles] of byColumn) {
+        // one river column for the whole tile column (or none)
+        expect(new Set(tiles.map((t) => t.riverCol)).size, `column ${tx}`).toBe(1);
+        tiles.sort((p, q) => p.ty - q.ty);
+        for (let k = 0; k < tiles.length; k++) {
+          const t = tiles[k];
+          if (t.riverCol < 0) continue;
+          rivers++;
+          expect(t.bridgeRows).toHaveLength(TILE + 1);
+          const a = Math.round(t.tx - city.tx0),
+            b = Math.round(t.ty - city.ty0);
+          for (let row = 0; row <= TILE; row++) {
+            const i = a * TILE + t.riverCol,
+              j = b * TILE + row;
+            expect(city.neighbors(city.nodeId(i, j)).includes(city.nodeId(i + 1, j)), `seed ${seed} tile ${t.tx},${t.ty} row ${row}`).toBe(true);
+          }
+          if (k > 0) {
+            // it joins the tile above: same channel, no gap
+            const up = tiles[k - 1];
+            expect(t.river.x0).toBeCloseTo(up.river.x0, 6);
+            expect(t.river.x1).toBeCloseTo(up.river.x1, 6);
+            expect(t.river.y0).toBeLessThanOrEqual(up.river.y1 + 1e-6);
+          }
         }
       }
     }
+    expect(rivers).toBeGreaterThan(3); // the sample must really contain some
   });
 
   it("static collider bodies are created lazily, only for colliders that come near the player", () => {

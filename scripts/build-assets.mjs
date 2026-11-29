@@ -8,7 +8,7 @@
 //
 //  - trucks: white-truck / silver-truck / container-truck .jpg (top views), cut out, turned to face left, 768 px WebP -> public/trucks/
 //
-//  - textures: sea-water / desert-sand / mountains .jpg, made seamless, 512 px WebP -> public/world/textures/ (sea, sand, rock)
+//  - textures: sea-water / desert-sand / mountains .jpg, made seamless, 512 px WebP -> public/world/textures/ (river = the sea photo shifted to a calmer green-blue, sand, rock)
 //  - statues:  statues.jpg and fountain.jpg (round monuments seen from above on white), cut out with a circle, 512 px WebP -> public/world/statues/ (statue, fountain)
 //
 // `--only bikes`, `--only trucks`, `--only textures` or `--only statues` builds just those (the tree, grass and lot sources are not needed then):
@@ -269,13 +269,15 @@ if (!only || only === 'trucks') {
 
 // ground textures (sea, sand, rock): the photos are nearly seamless already; blending them with a half-rolled copy removes the last visible seam
 const TEXTURES = [
-  ['sea-water', 'sea'],
-  ['desert-sand', 'sand'],
-  ['mountains', 'rock'],
+  ['sea-water', 'river', { hue: -18, saturation: 0.8, brightness: 1.1 }, 0.8], // the sea photo, made greener and lighter, slightly softened: calm river water
+  ['desert-sand', 'sand', { saturation: 1, brightness: 1 }, 0],
+  ['mountains', 'rock', { saturation: 1, brightness: 1 }, 0],
 ]
 if (!only || only === 'textures') {
-  for (const [name, id] of TEXTURES) {
-    await save(await seamlessTile(path.join(src, name + '.jpg'), { left: 0, top: 0, width: 1024, height: 1024 }, 512, { saturation: 1, brightness: 1 }), `textures/${id}.webp`, { quality: 82 })
+  for (const [name, id, tone, blur] of TEXTURES) {
+    let img = await seamlessTile(path.join(src, name + '.jpg'), { left: 0, top: 0, width: 1024, height: 1024 }, 512, tone)
+    if (blur) img = img.blur(blur)
+    await save(img, `textures/${id}.webp`, { quality: 82 })
   }
 }
 

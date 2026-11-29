@@ -85,7 +85,7 @@ function tileMap(t: Tile): HTMLCanvasElement {
     x.fillRect(bd.x0, bd.y0, bd.x1 - bd.x0, bd.y1 - bd.y0)
   }
   // the river, its bridges and the tunnels (a dark line so you can plan an escape route)
-  x.fillStyle = '#1f4e7a'
+  x.fillStyle = '#2a7a8c'
   for (const r of t.rivers) x.fillRect(r.x0, r.y0, r.x1 - r.x0, r.y1 - r.y0)
   x.fillStyle = '#4a4f58'
   for (const br of t.bridges) x.fillRect(br.x0, br.y0, br.x1 - br.x0, br.y1 - br.y0)

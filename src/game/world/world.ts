@@ -450,6 +450,7 @@ export const World = {
         if (!b) return SURF.lot
         if (x < b.x0 + SIDEWALK || x > b.x1 - SIDEWALK || y < b.y0 + SIDEWALK || y > b.y1 - SIDEWALK) return SURF.sidewalk
         if (b.corner && inRect(b.corner, x, y)) return SURF.lot
+        if (b.type === 'water') return SURF.grass // the river's banks (the channel itself is solid)
         if (b.type === 'sand') return SURF.sand
         return b.type === 'park' || b.district === 'suburbs' ? SURF.grass : SURF.lot
       },
