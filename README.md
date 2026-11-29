@@ -60,19 +60,19 @@ src/
 public/cars/                 car sprites
 public/bikes/                motorcycle sprites (top view and side view each)
 public/trucks/               the three lorries of the traffic (top view)
-public/world/textures/       sea, sand and rock ground textures; public/world/statues/ (optional) the statue pictures
+public/world/textures/       river, sand and rock ground textures; public/world/statues/ (optional) the statue pictures
 ```
 
 The world is endless. It is an infinite grid of tiles (16 x 16 blocks, about 1.8 km), each generated on demand from `hash(seed, tx, ty)` so the
 same place always looks the same. Every tile has its own mix of three districts (downtown towers, an industrial port with container yards,
-suburbs with houses and lawns), its own name, and about four in ten have a river with three bridges. Tiles are separated by fast three-lane
+suburbs with houses and lawns), its own name, and about four in ten have a river, bridged on every street. Tiles are separated by fast three-lane
 highways (28 m wide) that form a grid across the whole world; they are walled with concrete barriers except at ramps, and cross each other in
 open interchanges. The game never sees more than a 3 x 3 tile window around the player (`World.build`): when you are 100 m into the next
 tile the window is rebuilt around it (`engine.recenter`, about 5-10 ms, with the tiles ahead pre-generated while you approach), node ids of every
 car's route are shifted to the new window, and static colliders are streamed in lazily. There are no boundary walls; `createCity()` still builds a
 single walled tile for the headless tests.
 
-Living map features: a river that splits the city (crossed only at three bridges), tunnels under buildings that hide you from cops
+Living map features: a river through the city (every street crosses it on a bridge), tunnels under buildings that hide you from cops
 and the helicopter, launch ramps (go fast enough and you fly; cops can't follow through the air), and construction zones with loose
 gravel and smashable cones, sawhorses and park fences (smash one while wanted for a small bounty). Props are streamed in as light
 physics bodies near the player, so the world stays cheap.
@@ -177,8 +177,8 @@ Long vehicles need room, so the spacing in traffic is length-aware:
 - Art: `node scripts/build-assets.mjs "<folder>" --only trucks`. The white lorry photos sit on a white backdrop, so their background cut-off is stricter.
 
 ## Sea, sand, rock and statue squares
-Three photo textures (`public/world/textures/`: sea, sand, rock) are made seamless by `node scripts/build-assets.mjs "<folder>" --only textures`.
-- **The river** is the sea: sandy banks (4 m on each side) with the water pattern drifting slowly (one pattern-matrix update per frame, `animateWater`).
+Three photo textures (`public/world/textures/`: river, sand, rock) are made seamless by `node scripts/build-assets.mjs "<folder>" --only textures`.
+- **Rivers** (no sea, no sand banks): a river belongs to a tile COLUMN and runs on through every tile above and below (the home column's is at `RIVER_I`, other columns have one about 45% of the time). It is a narrow channel (24 to 40 m) with grass banks lined with trees and a stone embankment, filled with a calmer green-blue water (`river.webp`, from the sea photo) flowing down the screen, running under the highways. EVERY street that meets it crosses on a bridge deck, so traffic and police cross everywhere; only the water between bridges is solid.
 - **Sandy lots**: 2 to 4 unbuilt blocks per town in the suburbs and the port are sand (`type: 'sand'`, `SURF.sand`: less grip, 0.78x top speed; the dirt
   bike barely notices it).
 - **Rocky hills**: about 4 in 10 roomy plain parks get one or two outcrops (`BuildingKind` `'rock'`), drawn as stacked, shrinking layers of the rock texture
