@@ -70,6 +70,8 @@ class GameEngine {
   private saveT = 0
   private params = new URLSearchParams()
   private assets: Promise<void> | null = null
+  /** the vehicle pictures, fetched at low priority once the first screen is up (see launch) */
+  private vehicles: Promise<void> | null = null
 
   /** Attach to a canvas and start the loop. Returns a function that detaches again (safe under React StrictMode). */
   mount(canvas: HTMLCanvasElement): () => void {
@@ -99,7 +101,8 @@ class GameEngine {
     Renderer.init(this.ctx)
     this.installGameHooks()
 
-    this.assets ??= loadImages([...ALL_CAR_FILES, ...WORLD_FILES], (p) => store().setLoadProgress(p)).then(() => {
+    // only what the first screen draws (the town's ground, trees and lots) is behind the loading bar; the vehicles come after it
+    this.assets ??= loadImages(WORLD_FILES, (p) => store().setLoadProgress(p)).then(() => {
       if (this.ctx) Renderer.initArt(this.ctx)
       World.init()
       this.cx = this.cy = 0
@@ -121,10 +124,11 @@ class GameEngine {
       store().setSave(this.saveData)
       store().setSelectedCar(this.carIndex)
       game.state = 'title'
+      this.fetchVehicles()
       stopLoop = startLoop((dt) => this.update(dt), (alpha, dt) => this.render(alpha, dt))
       if (this.params.has('auto')) {
         const ci = parseInt(this.params.get('car') ?? '', 10)
-        this.startGame(Number.isNaN(ci) ? this.carIndex : Math.max(0, Math.min(PLAYER_CARS.length - 1, ci)))
+        void this.launch(Number.isNaN(ci) ? this.carIndex : Math.max(0, Math.min(PLAYER_CARS.length - 1, ci)))
       } else {
         store().setScreen('title')
       }
@@ -249,6 +253,18 @@ class GameEngine {
   }
 
   // ---------------------------------------------------------------- run control (called from React)
+  /** Start fetching every vehicle picture in the background (low priority: it never competes with what is on screen). */
+  private fetchVehicles(): Promise<void> {
+    this.vehicles ??= loadImages(ALL_CAR_FILES, undefined, true).then(() => store().setVehiclesReady(true))
+    return this.vehicles
+  }
+
+  /** Start a run once the vehicle pictures are in. By the time anyone has chosen a car they almost always are; if not, this waits for them. */
+  async launch(idx: number): Promise<void> {
+    if (!store().vehiclesReady) await this.fetchVehicles()
+    this.startGame(idx)
+  }
+
   startGame(idx: number): void {
     // only cars you own can be driven
     if (!owns(this.saveData, PLAYER_CARS[idx].id)) idx = Math.max(0, PLAYER_CARS.findIndex((c) => owns(this.saveData, c.id)))

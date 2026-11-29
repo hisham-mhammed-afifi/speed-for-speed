@@ -40,6 +40,8 @@ export interface ResultState {
 interface GameStore {
   screen: Screen
   loadProgress: number
+  /** the vehicle pictures (loaded in the background while the title is up) have all arrived */
+  vehiclesReady: boolean
   selectedCar: number
   result: ResultState | null
   save: SaveData
@@ -49,6 +51,7 @@ interface GameStore {
 
   setScreen(screen: Screen): void
   setLoadProgress(p: number): void
+  setVehiclesReady(on: boolean): void
   setSelectedCar(i: number): void
   setResult(r: ResultState | null): void
   setSave(s: SaveData): void
@@ -66,6 +69,7 @@ let toastId = 1
 export const useGameStore = create<GameStore>()((set) => ({
   screen: 'loading',
   loadProgress: 0,
+  vehiclesReady: false,
   selectedCar: 0,
   result: null,
   save: DEFAULT_SAVE,
@@ -75,6 +79,7 @@ export const useGameStore = create<GameStore>()((set) => ({
 
   setScreen: (screen) => set({ screen }),
   setLoadProgress: (loadProgress) => set({ loadProgress }),
+  setVehiclesReady: (vehiclesReady) => set({ vehiclesReady }),
   setSelectedCar: (selectedCar) => set({ selectedCar }),
   setResult: (result) => set({ result }),
   setSave: (save) => set({ save }),

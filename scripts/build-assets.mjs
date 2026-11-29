@@ -11,7 +11,9 @@
 //  - textures: sea-water / desert-sand / mountains .jpg, made seamless, 512 px WebP -> public/world/textures/ (river = the sea photo shifted to a calmer green-blue, sand, rock)
 //  - statues:  statues.jpg and fountain.jpg (round monuments seen from above on white), cut out with a circle, 512 px WebP -> public/world/statues/ (statue, fountain)
 //
-// `--only bikes`, `--only trucks`, `--only textures` or `--only statues` builds just those (the tree, grass and lot sources are not needed then):
+//  - cars:    public/cars/*.png (the 928 px car sprites) -> 512 px WebP next to them, the PNG removed (`--only cars`; they are drawn ~240 px wide at most)
+//
+// `--only bikes`, `--only trucks`, `--only textures`, `--only statues` or `--only cars` builds just those (the tree, grass and lot sources are not needed then):
 //   node scripts/build-assets.mjs "<folder>" --only trucks
 import fs from 'node:fs'
 import path from 'node:path'
@@ -339,6 +341,18 @@ if (!only || only === 'statues') {
       continue
     }
     await save(await circleCut(f, 512), `statues/${id}.webp`, { quality: 86, alphaQuality: 95 })
+  }
+}
+
+// the car sprites: 928 px PNGs of 250-420 KB each are far more than the 240 px they are drawn at. A 512 px WebP keeps alpha at about a tenth of the size.
+if (only === 'cars') {
+  const dir = path.resolve('public/cars')
+  for (const f of fs.readdirSync(dir).filter((n) => n.endsWith('.png'))) {
+    const from = path.join(dir, f)
+    const to = f.replace(/\.png$/, '.webp')
+    await sharp(from).resize({ width: 512 }).webp({ quality: 84, alphaQuality: 92 }).toFile(path.join(dir, to))
+    report.push(['cars/' + to, Math.round(fs.statSync(path.join(dir, to)).size / 1024) + ' KB (was ' + Math.round(fs.statSync(from).size / 1024) + ' KB)'])
+    fs.unlinkSync(from)
   }
 }
 

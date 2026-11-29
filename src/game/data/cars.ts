@@ -22,27 +22,27 @@ const mk = (o: CarDef): CarSpec => ({ ...base, ...o })
 const kmh = (v: number) => v / 3.6
 
 export const PLAYER_CARS: CarSpec[] = [
-  mk({ id: 'silver', name: 'Silver GT', cls: 'Grand Tourer', file: 'cars/LS20261123150654.png', mass: 1740, top: kmh(256), accel: 6.8, grip: 11.5 }),
-  mk({ id: 'rose', name: 'Rose Coupe', cls: 'Coupe', file: 'cars/LS20261123150716.png', mass: 1700, top: kmh(241), accel: 6.6, grip: 11.2 }),
+  mk({ id: 'silver', name: 'Silver GT', cls: 'Grand Tourer', file: 'cars/LS20261123150654.webp', mass: 1740, top: kmh(256), accel: 6.8, grip: 11.5 }),
+  mk({ id: 'rose', name: 'Rose Coupe', cls: 'Coupe', file: 'cars/LS20261123150716.webp', mass: 1700, top: kmh(241), accel: 6.6, grip: 11.2 }),
   mk({
-    id: 'blacksuv', name: 'Black Enforcer SUV', cls: 'Heavy SUV', file: 'cars/LS20261123150746.png', len: 4.95, hitW: 1.98,
+    id: 'blacksuv', name: 'Black Enforcer SUV', cls: 'Heavy SUV', file: 'cars/LS20261123150746.webp', len: 4.95, hitW: 1.98,
     mass: 2150, top: kmh(209), accel: 6.9, grip: 10, turnRadius0: 6.2, steerResp: 7.5, awd: true, durability: 1.45, redline: 6500,
   }),
   mk({
-    id: 'bluecross', name: 'Blue Crossover', cls: 'Crossover', file: 'cars/LS20261123150828.png', len: 4.85, hitW: 1.94,
+    id: 'bluecross', name: 'Blue Crossover', cls: 'Crossover', file: 'cars/LS20261123150828.webp', len: 4.85, hitW: 1.94,
     mass: 2000, top: kmh(216), accel: 7.0, grip: 10.4, turnRadius0: 6, steerResp: 8, awd: true, durability: 1.3, redline: 6600,
   }),
-  mk({ id: 'red', name: 'Red Fury', cls: 'Sport Coupe', file: 'cars/LS20261123150904.png', mass: 1600, top: kmh(266), accel: 7.1, grip: 12, durability: 0.9 }),
-  mk({ id: 'green', name: 'Green Apex', cls: 'Sport Coupe', file: 'cars/LS20261123150914.png', mass: 1620, top: kmh(245), accel: 7.1, grip: 12.5, steerResp: 10, durability: 0.95 }),
+  mk({ id: 'red', name: 'Red Fury', cls: 'Sport Coupe', file: 'cars/LS20261123150904.webp', mass: 1600, top: kmh(266), accel: 7.1, grip: 12, durability: 0.9 }),
+  mk({ id: 'green', name: 'Green Apex', cls: 'Sport Coupe', file: 'cars/LS20261123150914.webp', mass: 1620, top: kmh(245), accel: 7.1, grip: 12.5, steerResp: 10, durability: 0.95 }),
   mk({
-    id: 'white', name: 'White Lightning', cls: 'Rear-Engine Sport', file: 'cars/LS20261123150933.png', len: 4.55, hitW: 1.84,
+    id: 'white', name: 'White Lightning', cls: 'Rear-Engine Sport', file: 'cars/LS20261123150933.webp', len: 4.55, hitW: 1.84,
     mass: 1550, top: kmh(270), accel: 7.5, grip: 12.3, turnRadius0: 5.2, steerResp: 10, durability: 0.9,
   }),
   mk({
-    id: 'orange', name: 'Orange Blaze', cls: 'Rear-Engine Sport', file: 'cars/LS20261123150943.png', len: 4.55, hitW: 1.84,
+    id: 'orange', name: 'Orange Blaze', cls: 'Rear-Engine Sport', file: 'cars/LS20261123150943.webp', len: 4.55, hitW: 1.84,
     mass: 1580, top: kmh(266), accel: 7.2, grip: 11.8, turnRadius0: 5.2, steerResp: 10.5, durability: 0.9,
   }),
-  mk({ id: 'graphite', name: 'Graphite GT', cls: 'Grand Tourer', file: 'cars/LS20261123150955.png', mass: 1800, top: kmh(238), accel: 6.4, grip: 11, durability: 1.1 }),
+  mk({ id: 'graphite', name: 'Graphite GT', cls: 'Grand Tourer', file: 'cars/LS20261123150955.webp', mass: 1800, top: kmh(238), accel: 6.4, grip: 11, durability: 1.1 }),
   // motorcycles: narrow and light, they lean into turns (see render/renderer.ts drawBikeBody) and a hard crash throws the rider
   mk({
     id: 'dirt', name: 'Orange Scrambler', cls: 'Dirt Bike', file: 'bikes/dirt.webp', side: 'bikes/dirt-side.webp', bike: true, len: 2.15, hitW: 0.85, rideH: 1.3,
@@ -91,10 +91,10 @@ export const TRAFFIC_TRUCKS: CarSpec[] = [
 ]
 
 export const POLICE_SPEC: CarSpec = mk({
-  id: 'police', name: 'Interceptor', cls: 'Police', file: 'cars/1795439954041.png', mass: 1750, top: kmh(256), accel: 6.9, grip: 11.6, durability: 1.15, police: true,
+  id: 'police', name: 'Interceptor', cls: 'Police', file: 'cars/1795439954041.webp', mass: 1750, top: kmh(256), accel: 6.9, grip: 11.6, durability: 1.15, police: true,
 })
 export const POLICE_HEAVY: CarSpec = mk({
-  id: 'police_heavy', name: 'Heavy Interceptor', cls: 'Police', file: 'cars/1795439954041.png', len: 4.9, mass: 2000, top: kmh(240), accel: 6.6, grip: 11,
+  id: 'police_heavy', name: 'Heavy Interceptor', cls: 'Police', file: 'cars/1795439954041.webp', len: 4.9, mass: 2000, top: kmh(240), accel: 6.6, grip: 11,
   durability: 1.6, police: true, heavy: true,
 })
 

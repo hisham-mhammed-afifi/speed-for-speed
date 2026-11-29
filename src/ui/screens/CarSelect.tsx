@@ -26,6 +26,7 @@ export function CarSelect() {
   const setScreen = useGameStore((s) => s.setScreen)
   const save = useGameStore((s) => s.save)
   const skill = save.skill
+  const ready = useGameStore((s) => s.vehiclesReady)
   const n = PLAYER_CARS.length
   const base = PLAYER_CARS[index]
   const owned = owns(save, base.id)
@@ -38,7 +39,7 @@ export function CarSelect() {
   const drive = () => {
     if (!owned) return
     engine.goFullscreen()
-    engine.startGame(index)
+    void engine.launch(index)
   }
 
   useEffect(() => {
@@ -47,7 +48,7 @@ export function CarSelect() {
       else if (e.code === 'ArrowRight' || e.code === 'KeyD') setSelectedCar((index + 1) % n)
       else if (e.code === 'Enter' && owned) {
         engine.goFullscreen()
-        engine.startGame(index)
+        void engine.launch(index)
       }
     }
     addEventListener('keydown', onKey)
@@ -67,7 +68,7 @@ export function CarSelect() {
             &#8249;
           </button>
           <div className={owned ? 'preview' : 'preview locked'}>
-            <img src={import.meta.env.BASE_URL + (base.side ?? base.file)} alt={base.name} />
+            <img src={import.meta.env.BASE_URL + (base.side ?? base.file)} alt={base.name} decoding="async" />
             {!owned && <div className="lock-tag">{money(price)}</div>}
           </div>
           <button className="arrow" onClick={() => step(1)} aria-label="Next car">
@@ -133,7 +134,7 @@ export function CarSelect() {
         <div className="menu row">
           <button onClick={() => setScreen('title')}>Back</button>
           <button className="primary" onClick={drive} disabled={!owned}>
-            {owned ? 'Drive' : 'Locked'}
+            {owned ? (ready ? 'Drive' : 'Loading...') : 'Locked'}
           </button>
         </div>
       </div>

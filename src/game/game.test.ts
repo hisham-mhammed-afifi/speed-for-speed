@@ -36,6 +36,7 @@ import type { Tile } from "./world/city";
 import { createCity, World } from "./world/world";
 import type { Building, SaveData } from "./types";
 import { migrateSave } from "./save";
+import { ensureLoaded, images, loadImages, resetAssets } from "./core/assets";
 import {
   bikeThrown,
   BIKE_THROW_DV,
@@ -2808,5 +2809,76 @@ describe("polish fixes from the visual test", () => {
     expect(texts[1]).toContain("+$75"); // 60 x 1.25
     expect(texts[1]).toContain("x1.5");
     expect(Combo.mult).toBe(1.5);
+  });
+});
+
+describe("lazy loading of pictures", () => {
+  const made: { src: string; fetchPriority?: string }[] = [];
+  beforeEach(() => {
+    resetAssets();
+    made.length = 0;
+    class FakeImage {
+      src = "";
+      fetchPriority?: string;
+      decoding = "";
+      onload: (() => void) | null = null;
+      onerror: (() => void) | null = null;
+      constructor() {
+        made.push(this);
+      }
+      decode() {
+        return Promise.resolve();
+      }
+      set _go(ok: boolean) {
+        (ok ? this.onload : this.onerror)?.();
+      }
+    }
+    vi.stubGlobal("Image", class extends FakeImage {
+      constructor() {
+        super();
+        queueMicrotask(() => {
+          if (this.src.includes("missing")) this.onerror?.();
+          else this.onload?.();
+        });
+      }
+    });
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("asks for each file only once, however often and from wherever it is requested", async () => {
+    await Promise.all([loadImages(["a.webp", "b.webp"]), loadImages(["b.webp", "c.webp"], undefined, true), ensureLoaded(["a.webp"])]);
+    expect(made.map((m) => m.src.split("/").pop()).sort()).toEqual(["a.webp", "b.webp", "c.webp"]);
+    expect(Object.keys(images).sort()).toEqual(["a.webp", "b.webp", "c.webp"]);
+    await loadImages(["a.webp", "c.webp"]);
+    expect(made).toHaveLength(3);
+  });
+
+  it("marks background pictures as low priority and leaves the others alone", async () => {
+    await loadImages(["now.webp"]);
+    await loadImages(["later.webp"], undefined, true);
+    expect(made.find((m) => m.src.endsWith("now.webp"))!.fetchPriority).toBeUndefined();
+    expect(made.find((m) => m.src.endsWith("later.webp"))!.fetchPriority).toBe("low");
+  });
+
+  it("reports progress up to 1, and a missing file does not hold anything up", async () => {
+    const seen: number[] = [];
+    await loadImages(["x.webp", "missing.webp", "y.webp"], (p) => seen.push(p));
+    expect(seen).toHaveLength(3);
+    expect(seen[seen.length - 1]).toBe(1);
+    expect(images["missing.webp"]).toBeUndefined();
+    await expect(ensureLoaded(["missing.webp", "x.webp"])).resolves.toBeUndefined();
+    await expect(loadImages([])).resolves.toBeUndefined();
+  });
+
+  it("the first screen needs no vehicle picture, and every vehicle picture is a small WebP loaded after it", () => {
+    expect(ALL_CAR_FILES.length).toBeGreaterThan(15);
+    for (const f of ALL_CAR_FILES) {
+      expect(WORLD_FILES).not.toContain(f);
+      expect(f.endsWith(".webp"), f).toBe(true);
+    }
+    expect(ALL_CAR_FILES).toContain(POLICE_SPEC.file);
+    for (const f of WORLD_FILES) expect(ALL_CAR_FILES).not.toContain(f);
   });
 });

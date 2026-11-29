@@ -208,6 +208,16 @@ Over the same reckless 150 s drive the old build wrecked the car after 5 crashes
 Traffic has a standoff breaker (`LaneDriver.unblock`): a driver that holds the right of way but has not moved for 4 s creeps on at walking pace unless
 something is right in front of it, so two cars boxing each other in at a junction or ring sort themselves out.
 
+## Loading (lazy, in two tiers)
+- **First screen**: only the town's pictures (ground textures, trees, lots, monuments, `WORLD_FILES`) are behind the loading bar, plus the main bundle; the
+  title fly-over needs nothing else.
+- **In the background**: once the title is up, every vehicle picture (`ALL_CAR_FILES`) is fetched at low priority (`core/assets.ts`: each file requested once,
+  `fetchPriority = 'low'`, decoded before it counts as loaded). `engine.launch` starts a run when they are all in; the garage's Drive button says "Loading..."
+  if someone is faster than the download.
+- **Small files**: the car sprites are 512 px WebP (about 20 KB each, 3.4 MB of PNG before; `build-assets.mjs --only cars`).
+- **Code**: the garage, help, pause, result and touch-control screens are separate chunks, prefetched when the browser is idle after the title appears.
+- On a 1.6 Mbit/s, 150 ms connection with an empty cache: title in 6.7 s instead of 24.6 s, 1.0 MB instead of 4.6 MB before it, 1.4 MB instead of 4.6 MB in total.
+
 Tests live next to the code (`src/**/*.test.ts`). The Matter.js physics runs headless in them: 0-100 km/h time, steering stability,
 braking and reversing, and a wall crash. Three files:
 - `game.test.ts`: unit tests and small simulations (world generation, traffic rules, junctions and roundabouts, economy, combos, damage rules, and the

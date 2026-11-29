@@ -8,7 +8,7 @@ export function LoadingScreen() {
       <div className="loadwrap">
         <div className="load-bar" style={{ width: `${Math.round(progress * 100)}%` }} />
       </div>
-      <p className="sub">Loading cars...</p>
+      <p className="sub">Loading the city...</p>
     </div>
   )
 }
