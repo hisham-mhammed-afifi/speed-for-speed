@@ -1,5 +1,6 @@
 import { create } from 'zustand'
 import { DEFAULT_SAVE } from './game/save'
+import type { Board, FinishOk } from './game/daily/getaway'
 import type { RunResult, RunStats, SaveData } from './game/types'
 
 /**
@@ -32,6 +33,26 @@ export interface HudSnapshot {
   comboT: number
 }
 
+/** What the Getaway of the Day screens show: who you are, the board, how the last run went. */
+export interface GetawayView {
+  me: { name: string; pid: string } | null
+  board: Board | null
+  /** the leaderboard could not be reached (what is shown is the last board seen, if any) */
+  offline: boolean
+  /** finished runs waiting to be sent */
+  pending: number
+  runs: { date: string; bounty: number; time: number; rank: number }[]
+  result: {
+    phase: 'idle' | 'sending' | 'ranked' | 'queued' | 'unranked' | 'rejected' | 'failed'
+    rank?: number
+    total?: number
+    best?: FinishOk['best']
+    ahead?: FinishOk['ahead']
+    improved?: boolean
+    error?: string
+  }
+}
+
 export interface ResultState {
   kind: RunResult
   stats: RunStats
@@ -48,6 +69,7 @@ interface GameStore {
   hud: HudSnapshot
   toasts: Toast[]
   touchActive: boolean
+  getaway: GetawayView
 
   setScreen(screen: Screen): void
   setLoadProgress(p: number): void
@@ -57,6 +79,7 @@ interface GameStore {
   setSave(s: SaveData): void
   setHud(h: HudSnapshot): void
   setTouchActive(on: boolean): void
+  patchGetaway(p: Partial<GetawayView>): void
   pushToast(text: string, color?: string): void
   clearToasts(): void
 }
@@ -76,6 +99,7 @@ export const useGameStore = create<GameStore>()((set) => ({
   hud: EMPTY_HUD,
   toasts: [],
   touchActive: false,
+  getaway: { me: null, board: null, offline: false, pending: 0, runs: [], result: { phase: 'idle' } },
 
   setScreen: (screen) => set({ screen }),
   setLoadProgress: (loadProgress) => set({ loadProgress }),
@@ -85,6 +109,7 @@ export const useGameStore = create<GameStore>()((set) => ({
   setSave: (save) => set({ save }),
   setHud: (hud) => set({ hud }),
   setTouchActive: (touchActive) => set({ touchActive }),
+  patchGetaway: (p) => set((s) => ({ getaway: { ...s.getaway, ...p } })),
   pushToast: (text, color = '#fff') => {
     const id = toastId++
     set((s) => ({ toasts: [...s.toasts, { id, text, color }].slice(-5) }))

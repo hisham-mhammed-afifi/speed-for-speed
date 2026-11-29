@@ -218,6 +218,23 @@ something is right in front of it, so two cars boxing each other in at a junctio
 - **Code**: the garage, help, pause, result and touch-control screens are separate chunks, prefetched when the browser is idle after the title appears.
 - On a 1.6 Mbit/s, 150 ms connection with an empty cache: title in 6.7 s instead of 24.6 s, 1.0 MB instead of 4.6 MB before it, 1.4 MB instead of 4.6 MB in total.
 
+## Getaway of the Day (the daily leaderboard)
+Everyone plays the same run each (UTC) day: the day's car (one of the 12, no upgrades, `dayCarIndex`) from the day's crossing in the home town (`dayStart`),
+with a pursuit already running at heat 2. Only an escape scores: your bounty, ties to the faster pursuit. Unlimited tries, your best counts. The title screen
+has the card (nickname, today's car, the top 3, your rank, the week's leader); the result shows your rank, the gap to the next place and the top 8, with Try again,
+Share (a `/?getaway=DATE` link) and Menu.
+- **Server** (`src/server/`, thin Vercel edge functions in `api/getaway/{start,finish,board}.ts`, no packages: Upstash Redis over its REST API with `fetch`):
+  `/start` gives a ticket signed with `LEADERBOARD_SECRET` (who, which day, when, a one-use number) and rate-limits (120 runs per player and 600 per IP a day);
+  `/finish` takes the ticket plus the player's own secret and checks it is theirs, today's (or yesterday's, for a run started just before midnight), used once,
+  that real time has passed for the pursuit, and that the bounty is something the game's rates could have paid; the board is a sorted set per day and per ISO
+  week (`ZADD GT`, so only an improvement counts), cached 10 s at the edge. It stops casual cheating (forged scores, replays, impossible bounties), not someone who
+  scripts the game itself. The handlers take a `Store`, so `npm run dev` runs them on an in-memory store and the tests need no account.
+- **IndexedDB** (`game/net/idb.ts`, a tiny wrapper that falls back to memory): finished runs the network could not take wait in `pending` and are sent on the next
+  visit or when the connection returns (a server error keeps them, a refusal drops them); the last board seen is shown instantly and when offline; your last 60
+  runs are kept. Playing offline works too, just unranked.
+- **Set it up on Vercel** (once): Project -> Storage -> add an Upstash Redis database (this creates `KV_REST_API_URL` and `KV_REST_API_TOKEN`), add the environment
+  variable `LEADERBOARD_SECRET` (any long random string), and redeploy. Until then the card says the leaderboard is unreachable and the day is played unranked.
+
 Tests live next to the code (`src/**/*.test.ts`). The Matter.js physics runs headless in them: 0-100 km/h time, steering stability,
 braking and reversing, and a wall crash. Three files:
 - `game.test.ts`: unit tests and small simulations (world generation, traffic rules, junctions and roundabouts, economy, combos, damage rules, and the

@@ -76,6 +76,8 @@ export interface RunStats {
   /** wanted rating before and after this run */
   skillBefore?: number
   skillAfter?: number
+  /** this was a Getaway of the Day run (the result screen shows the leaderboard) */
+  daily?: boolean
   /** wallet after this run, and the best combo multiplier and skill money earned during it */
   cash?: number
   bestMult?: number

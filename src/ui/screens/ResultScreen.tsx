@@ -3,6 +3,7 @@ import { nextUnlock } from '../../game/progress/economy'
 import { useGameStore } from '../../store'
 import { DailyPanel } from '../DailyPanel'
 import { WantedBar } from '../WantedBar'
+import { GetawayResult } from './GetawayResult'
 
 const TITLES = { escaped: 'ESCAPED', busted: 'BUSTED', wrecked: 'WRECKED' } as const
 
@@ -19,6 +20,36 @@ export function ResultScreen() {
     .padStart(2, '0')
   const escaped = kind === 'escaped'
   const next = nextUnlock(save)
+
+  if (stats.daily)
+    return (
+      <div className="screen dim">
+        <div className="panel">
+          <h2 className={`res-title ${kind}`}>{TITLES[kind]}</h2>
+          <div className="res-stats">
+            <div>
+              <span>Pursuit time</span>
+              <b>
+                {mins}:{secs}
+              </b>
+            </div>
+            <div>
+              <span>Heat level reached</span>
+              <b>{stats.level}</b>
+            </div>
+            <div>
+              <span>Cops wrecked</span>
+              <b>{stats.copsDown}</b>
+            </div>
+            <div>
+              <span>{escaped ? 'Escape bounty' : 'Bounty lost'}</span>
+              <b className={escaped ? 'good' : 'bad'}>{money(stats.bounty)}</b>
+            </div>
+          </div>
+          <GetawayResult kind={kind} bounty={stats.bounty} />
+        </div>
+      </div>
+    )
 
   return (
     <div className="screen dim">

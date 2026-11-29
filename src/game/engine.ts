@@ -15,6 +15,8 @@ import { FX } from './render/effects'
 import { drawHudCanvas } from './render/hudCanvas'
 import { Renderer } from './render/renderer'
 import { loadSave, writeSave } from './save'
+import { cleanName } from '../server/getaway'
+import { dayCarIndex, dayStart, fetchBoard, flushPending, loadMe, recentRuns, saveMe, startRun, submitRun, todayUtc } from './daily/getaway'
 import { Combo } from './progress/combo'
 import { ensureDaily, trackDaily } from './progress/daily'
 import type { StatKey } from './progress/daily'
@@ -72,6 +74,8 @@ class GameEngine {
   private assets: Promise<void> | null = null
   /** the vehicle pictures, fetched at low priority once the first screen is up (see launch) */
   private vehicles: Promise<void> | null = null
+  /** the Getaway of the Day run being played (null in a normal run): its day, its ticket (null when played offline) */
+  private daily: { date: string; ticket: string | null } | null = null
 
   /** Attach to a canvas and start the loop. Returns a function that detaches again (safe under React StrictMode). */
   mount(canvas: HTMLCanvasElement): () => void {
@@ -265,17 +269,20 @@ class GameEngine {
     this.startGame(idx)
   }
 
-  startGame(idx: number): void {
-    // only cars you own can be driven
-    if (!owns(this.saveData, PLAYER_CARS[idx].id)) idx = Math.max(0, PLAYER_CARS.findIndex((c) => owns(this.saveData, c.id)))
-    this.carIndex = idx
-    this.saveData.car = idx
+  startGame(idx: number, opts: { daily?: boolean } = {}): void {
+    if (!opts.daily) this.daily = null
+    // only cars you own can be driven (the day's car is lent to everyone)
+    if (!opts.daily && !owns(this.saveData, PLAYER_CARS[idx].id)) idx = Math.max(0, PLAYER_CARS.findIndex((c) => owns(this.saveData, c.id)))
+    if (!opts.daily) {
+      this.carIndex = idx
+      this.saveData.car = idx
+    }
     ensureDaily(this.saveData)
     Combo.reset()
     this.repairing = false
     writeSave(this.saveData)
     store().setSave({ ...this.saveData })
-    store().setSelectedCar(idx)
+    if (!opts.daily) store().setSelectedCar(idx)
     game.cars.length = 0
     game.civs.length = 0
     game.cops.length = 0
@@ -286,12 +293,12 @@ class GameEngine {
     Traffic.clearHolds()
     if (this.cx !== 0 || this.cy !== 0) this.setWindow(0, 0) // every run starts in the home tile
     const city = game.city
-    const n = city.centerNode(),
-      nb = city.neighbors(n)
-    const to = nb[0]
+    const start = opts.daily && this.daily ? dayStart(city, this.daily.date) : null // the day's crossing, the same for everyone
+    const n = start?.node ?? city.centerNode()
+    const to = start?.to ?? city.neighbors(n)[0]
     const p = city.lanePoint(n, to, 0.5)
     const base = PLAYER_CARS[idx]
-    const spec = applyUpgrades(base, levelsOf(this.saveData, base.id))
+    const spec = opts.daily ? base : applyUpgrades(base, levelsOf(this.saveData, base.id)) // no upgrades on the day's car
     const car = game.spawnCar(spec, p.x, p.y, Math.atan2(p.uy, p.ux), 'player')
     game.player = { car, spec }
     if (Phys.streaming) Phys.streamStatics(p.x, p.y)
@@ -311,6 +318,7 @@ class GameEngine {
     this.hudT = 0
     store().setHud(EMPTY_HUD)
     store().setScreen('playing')
+    if (opts.daily) heat.start('GETAWAY OF THE DAY', 2)
     const lvl = parseInt(this.params.get('heat') ?? '', 10)
     if (lvl >= 1) heat.start('DEBUG', Math.min(5, lvl))
   }
@@ -349,7 +357,9 @@ class GameEngine {
     game.state = 'result'
     loop.paused = true
     this.pushHud(true)
+    stats.daily = this.daily !== null
     store().setResult({ kind, stats })
+    if (this.daily) void this.finishDaily(kind, stats)
     store().setScreen('result')
   }
 
@@ -449,14 +459,73 @@ class GameEngine {
 
   /** Back to the car-select screen (from the pause or result screen). */
   toCarSelect(): void {
+    this.daily = null
     game.state = 'title'
     game.player = null as unknown as typeof game.player
     loop.paused = false
     store().setScreen('select')
   }
 
+  /** Back to the title screen (from a result or the pause menu). */
+  toTitle(): void {
+    this.daily = null
+    game.state = 'title'
+    game.player = null as unknown as typeof game.player
+    loop.paused = false
+    store().setScreen('title')
+  }
+
   restart(): void {
-    this.startGame(this.carIndex)
+    if (this.daily) void this.startDaily()
+    else this.startGame(this.carIndex)
+  }
+
+  // ---------------------------------------------------------------- Getaway of the Day
+  /** Load who you are and today's board (the live one, or the last one seen), and send any finished runs that are still waiting. */
+  async refreshGetaway(): Promise<void> {
+    const me = await loadMe()
+    store().patchGetaway({ me: me ? { name: me.name, pid: me.pid } : null })
+    if (me) store().patchGetaway({ pending: await flushPending(me) })
+    const { board, live } = await fetchBoard(todayUtc(), me?.pid ?? null)
+    store().patchGetaway({ board, offline: !live, runs: await recentRuns(5) })
+  }
+
+  /** Remember your nickname (false when it is not acceptable: 3-16 letters, digits and spaces). */
+  async setNickname(name: string): Promise<boolean> {
+    const clean = cleanName(name)
+    if (!clean) return false
+    const me = await saveMe(clean)
+    store().patchGetaway({ me: { name: me.name, pid: me.pid } })
+    return true
+  }
+
+  /** Play today's Getaway: the day's car and crossing, a pursuit already running at heat 2. Ranked when the leaderboard can be reached, otherwise just for fun. */
+  async startDaily(): Promise<void> {
+    const me = await loadMe()
+    if (!me) return
+    if (!store().vehiclesReady) await this.fetchVehicles()
+    const t = await startRun(me)
+    const date = t?.date ?? todayUtc()
+    this.daily = { date, ticket: t?.ticket ?? null }
+    store().patchGetaway({ result: { phase: 'idle' } })
+    this.startGame(dayCarIndex(date), { daily: true })
+  }
+
+  /** The run is over: send an escape to the leaderboard (or queue it if the network is down) and show where it puts you. */
+  private async finishDaily(kind: RunResult, stats: RunStats): Promise<void> {
+    const d = this.daily
+    if (!d) return
+    if (kind !== 'escaped') return void store().patchGetaway({ result: { phase: 'failed' } })
+    if (!d.ticket) return void store().patchGetaway({ result: { phase: 'unranked' } })
+    const me = await loadMe()
+    if (!me) return
+    store().patchGetaway({ result: { phase: 'sending' } })
+    const s = await submitRun(me, { ticket: d.ticket, date: d.date, bounty: Math.floor(stats.bounty), time: stats.time, level: stats.level, copsDown: stats.copsDown })
+    if (s.state === 'ranked') store().patchGetaway({ result: { phase: 'ranked', ...s.result } })
+    else if (s.state === 'queued') store().patchGetaway({ result: { phase: 'queued' } })
+    else store().patchGetaway({ result: { phase: 'rejected', error: s.error } })
+    const { board, live } = await fetchBoard(d.date, me.pid)
+    store().patchGetaway({ board, offline: !live, pending: (await flushPending(me)) })
   }
 
   toggleCameraMode(): CameraMode {

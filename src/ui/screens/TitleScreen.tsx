@@ -1,6 +1,9 @@
-import { useEffect } from 'react'
+import { lazy, Suspense, useEffect } from 'react'
 import { useGameStore } from '../../store'
 import { DailyPanel } from '../DailyPanel'
+
+// the leaderboard card is its own chunk: the title does not wait for it
+const GetawayCard = lazy(() => import('./GetawayCard').then((m) => ({ default: m.GetawayCard })))
 
 export function TitleScreen() {
   const setScreen = useGameStore((s) => s.setScreen)
@@ -26,6 +29,9 @@ export function TitleScreen() {
         </button>
         <button onClick={() => setScreen('help')}>How to play</button>
       </div>
+      <Suspense fallback={null}>
+        <GetawayCard />
+      </Suspense>
       <DailyPanel />
     </div>
   )

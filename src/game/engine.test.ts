@@ -3,6 +3,13 @@ import { heat } from './ai/heat'
 import { playerDamage } from './physics/damage'
 import { Combo } from './progress/combo'
 import { game } from './state'
+import { engine } from './engine'
+import { route } from '../server/edge'
+import { MemoryStore } from '../server/store'
+import { PLAYER_CARS } from './data/cars'
+import { dayCarIndex, dayStart, todayUtc } from './daily/getaway'
+import { idbReset } from './net/idb'
+import { useGameStore } from '../store'
 import { bootEngine, recklessDriver, recordPlayerHits, seedRandom } from './testkit'
 
 // The real engine, headless: how the new damage rules play out over whole drives through a busy town.
@@ -138,5 +145,85 @@ describe('motorcycle crashes and combos use the forgiving rules (the real hooks)
     sim.run(15)
     expect(pl.health).toBe(100)
     expect(toasts).toContain('REPAIRING')
+  })
+})
+
+describe('Getaway of the Day in the real engine', () => {
+  it("plays the day's car, un-upgraded, from the day's crossing with a pursuit running, and an escape lands on the leaderboard", async () => {
+    idbReset()
+    const mem = new Map<string, string>()
+    vi.stubGlobal('localStorage', { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v), removeItem: (k: string) => void mem.delete(k) })
+    const store = new MemoryStore()
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => route(new Request('http://x' + url, init), url.replace('/api/getaway/', '').split('?')[0] as 'start' | 'finish' | 'board', { store, secret: 'test' }))
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      restore = seedRandom(31)
+      bootEngine(0)
+      useGameStore.getState().setVehiclesReady(true) // (the pictures are not needed headless)
+      expect(await engine.setNickname('x')).toBe(false) // too short
+      expect(await engine.setNickname('Tester One')).toBe(true)
+      await engine.startDaily()
+      const date = todayUtc()
+      const pl = game.player.car
+      expect(game.state).toBe('play')
+      expect(pl.spec.id).toBe(PLAYER_CARS[dayCarIndex(date)].id)
+      expect(pl.spec).toBe(PLAYER_CARS[dayCarIndex(date)]) // the catalogue object itself: no upgrades applied
+      const start = dayStart(game.city, date)
+      expect(Math.hypot(pl.x - game.city.nodeX(start.node), pl.y - game.city.nodeY(start.node))).toBeLessThan(120)
+      expect(heat.active).toBe(true)
+      expect(heat.level).toBe(2)
+      // escape after a minute
+      vi.setSystemTime(Date.now() + 70_000)
+      heat.time = 60
+      heat.bounty = 1800
+      game.endRun('escaped')
+      await vi.waitFor(() => expect(useGameStore.getState().getaway.result.phase).toBe('ranked'))
+      const r = useGameStore.getState().getaway.result
+      expect(r).toMatchObject({ phase: 'ranked', rank: 1, total: 1 })
+      expect(useGameStore.getState().result?.stats.daily).toBe(true)
+      expect(useGameStore.getState().getaway.board?.top[0]).toMatchObject({ name: 'Tester One', bounty: 1800 })
+      // the best is kept: a worse second run does not replace it, and "Try again" starts the day again
+      engine.restart()
+      await vi.waitFor(() => expect(game.state).toBe('play'))
+      expect(game.player.car.spec.id).toBe(PLAYER_CARS[dayCarIndex(date)].id)
+      vi.setSystemTime(Date.now() + 40_000)
+      heat.time = 30
+      heat.bounty = 400
+      game.endRun('escaped')
+      await vi.waitFor(() => expect(useGameStore.getState().getaway.result.improved).toBe(false))
+      expect(useGameStore.getState().getaway.result.best?.bounty).toBe(1800)
+      // being busted scores nothing
+      engine.restart()
+      await vi.waitFor(() => expect(game.state).toBe('play'))
+      game.endRun('busted')
+      expect(useGameStore.getState().getaway.result.phase).toBe('failed')
+    } finally {
+      vi.useRealTimers()
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('without a leaderboard the day is still playable, just unranked', async () => {
+    idbReset()
+    const mem = new Map<string, string>()
+    vi.stubGlobal('localStorage', { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v), removeItem: (k: string) => void mem.delete(k) })
+    vi.stubGlobal('fetch', async () => {
+      throw new TypeError('offline')
+    })
+    try {
+      restore = seedRandom(32)
+      bootEngine(0)
+      useGameStore.getState().setVehiclesReady(true)
+      await engine.setNickname('Offline Fan')
+      await engine.startDaily()
+      expect(game.state).toBe('play')
+      expect(heat.active).toBe(true)
+      heat.time = 50
+      heat.bounty = 700
+      game.endRun('escaped')
+      await vi.waitFor(() => expect(useGameStore.getState().getaway.result.phase).toBe('unranked'))
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 })
